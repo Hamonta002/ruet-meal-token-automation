@@ -1,0 +1,17 @@
+[Unit]
+Description=RUET Meal Token Automation Telegram Bot (Always-On)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/meal_token_automation
+EnvironmentFile=/opt/meal_token_automation/.env
+ExecStart=/opt/meal_token_automation/.venv/bin/python /opt/meal_token_automation/server_main.py
+Restart=always
+RestartSec=15
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
