@@ -139,6 +139,11 @@ class RuetPortalClient(
         throw SiteUnavailableException("Unexpected redirect after login to ${afterLogin.url}.")
     }
 
+    fun syncPortalStatusReadOnly(settings: AppSettings) {
+        ensureAuthenticated(settings)
+        syncPortalHistory(settings)
+    }
+
     fun syncPortalHistory(settings: AppSettings): List<PortalTxRow> {
         val resp = getPage(settings.portalUrl(PortalPaths.DINING_TRANSACTIONS))
         checkChallenge(resp.doc)

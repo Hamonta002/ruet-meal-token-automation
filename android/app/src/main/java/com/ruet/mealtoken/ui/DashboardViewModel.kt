@@ -39,6 +39,7 @@ data class UiState(
     val notifications: List<NotificationRecord> = emptyList(),
     val events: List<AppEventRecord> = emptyList(),
     val busy: Boolean = false,
+    val refreshing: Boolean = false,
     val statusBanner: String? = null,
 )
 
@@ -59,31 +60,65 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun refresh(banner: String? = _state.value.statusBanner) {
         viewModelScope.launch(Dispatchers.IO) {
-            val s = settingsRepo.load()
-            val upcoming = computeTargetMealDate().toString()
-            val purchased = db.hasActivePurchase(upcoming)
-            val cancelled = db.isPurchaseCancelled(upcoming)
-            val next = computeNextAlarm(s) { mealDate ->
-                db.hasActivePurchase(mealDate) || db.isPurchaseCancelled(mealDate)
-            }
-            val hasPw = s.username.isNotBlank() && secureStore.hasPassword(s.username)
-            _state.value = UiState(
-                settings = s,
-                passwordStored = hasPw,
-                upcomingMealDate = upcoming,
-                upcomingPurchased = purchased,
-                upcomingCancelled = cancelled,
-                nextAlarm = next,
-                canScheduleExact = scheduler.canScheduleExact(),
-                lastExecution = db.getLastExecution(),
-                purchases = db.getPurchaseHistory(80),
-                executions = db.getRecentExecutions(80),
-                notifications = db.getNotificationHistory(100),
-                events = db.getEvents(120),
-                busy = false,
-                statusBanner = banner,
-            )
+            loadLocalSnapshot(banner = banner, refreshing = false)
         }
+    }
+
+    /**
+     * Triggered by pull-to-refresh: reloads local SQLite/alarms and quietly syncs
+     * read-only transaction history from the portal so external purchases reflect immediately.
+     */
+    fun pullRefresh() {
+        if (_state.value.refreshing || _state.value.busy) return
+        _state.value = _state.value.copy(refreshing = true)
+        viewModelScope.launch(Dispatchers.IO) {
+            var banner: String? = "Synced!"
+            val s = settingsRepo.load()
+            if (s.username.isNotBlank()) {
+                try {
+                    val client = RuetPortalClient(
+                        cookieJar = cookieJar,
+                        store = db,
+                        credentials = secureStore,
+                        notifier = null,
+                    )
+                    client.syncPortalStatusReadOnly(s)
+                    scheduler.scheduleNext(s, db = db)
+                    banner = "Synced with RUET portal."
+                } catch (_: Exception) {
+                    banner = "Refreshed locally (portal unreachable)."
+                }
+            }
+            loadLocalSnapshot(banner = banner, refreshing = false)
+        }
+    }
+
+    private fun loadLocalSnapshot(banner: String?, refreshing: Boolean) {
+        val s = settingsRepo.load()
+        val upcoming = computeTargetMealDate().toString()
+        val purchased = db.hasActivePurchase(upcoming)
+        val cancelled = db.isPurchaseCancelled(upcoming)
+        val next = computeNextAlarm(s) { mealDate ->
+            db.hasActivePurchase(mealDate) || db.isPurchaseCancelled(mealDate)
+        }
+        val hasPw = s.username.isNotBlank() && secureStore.hasPassword(s.username)
+        _state.value = UiState(
+            settings = s,
+            passwordStored = hasPw,
+            upcomingMealDate = upcoming,
+            upcomingPurchased = purchased,
+            upcomingCancelled = cancelled,
+            nextAlarm = next,
+            canScheduleExact = scheduler.canScheduleExact(),
+            lastExecution = db.getLastExecution(),
+            purchases = db.getPurchaseHistory(80),
+            executions = db.getRecentExecutions(80),
+            notifications = db.getNotificationHistory(100),
+            events = db.getEvents(120),
+            busy = false,
+            refreshing = refreshing,
+            statusBanner = banner,
+        )
     }
 
     fun saveSettings(updated: AppSettings, onSuccess: ((String) -> Unit)? = null) {

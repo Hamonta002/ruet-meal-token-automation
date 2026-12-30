@@ -41,6 +41,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -54,6 +55,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -158,7 +160,7 @@ private fun MealTokenRoot(vm: DashboardViewModel = viewModel()) {
                     onToggleCancel = { vm.toggleCancelUpcoming() },
                     onToggleSchedule = { vm.toggleSchedule() },
                     onTestReminder = { vm.sendTestReminder() },
-                    onRefresh = { vm.refresh() },
+                    onRefresh = { vm.pullRefresh() },
                     onOpenExactAlarmSettings = {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                             context.startActivity(
@@ -177,8 +179,8 @@ private fun MealTokenRoot(vm: DashboardViewModel = viewModel()) {
                     },
                 )
 
-                1 -> LogsScreen(state = state, onRefresh = { vm.refresh() })
-                2 -> HistoryScreen(state = state)
+                1 -> LogsScreen(state = state, onRefresh = { vm.pullRefresh() })
+                2 -> HistoryScreen(state = state, onRefresh = { vm.pullRefresh() })
                 3 -> SettingsScreen(
                     state = state,
                     onSaveSettings = { updated ->
@@ -196,6 +198,7 @@ private fun MealTokenRoot(vm: DashboardViewModel = viewModel()) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun OverviewScreen(
     state: UiState,
@@ -212,6 +215,11 @@ private fun OverviewScreen(
     val s = state.settings
     val leads = computeReminderLeadMinutes(s)
 
+    PullToRefreshBox(
+        isRefreshing = state.refreshing,
+        onRefresh = onRefresh,
+        modifier = Modifier.fillMaxSize(),
+    ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -349,6 +357,7 @@ private fun OverviewScreen(
                 )
             }
         }
+    }
     }
 }
 
@@ -606,9 +615,15 @@ private fun SettingsScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun HistoryScreen(state: UiState) {
+private fun HistoryScreen(state: UiState, onRefresh: () -> Unit) {
     var mode by remember { mutableIntStateOf(0) }
+    PullToRefreshBox(
+        isRefreshing = state.refreshing,
+        onRefresh = onRefresh,
+        modifier = Modifier.fillMaxSize(),
+    ) {
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
         Text("History", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Spacer(modifier = Modifier.height(8.dp))
@@ -618,7 +633,7 @@ private fun HistoryScreen(state: UiState) {
             FilterChip(selected = mode == 2, onClick = { mode = 2 }, label = { Text("Notifications") })
         }
         Spacer(modifier = Modifier.height(8.dp))
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             when (mode) {
                 0 -> items(state.purchases) { p ->
                     Card(modifier = Modifier.fillMaxWidth()) {
@@ -656,10 +671,17 @@ private fun HistoryScreen(state: UiState) {
             }
         }
     }
+    }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun LogsScreen(state: UiState, onRefresh: () -> Unit) {
+    PullToRefreshBox(
+        isRefreshing = state.refreshing,
+        onRefresh = onRefresh,
+        modifier = Modifier.fillMaxSize(),
+    ) {
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -670,7 +692,7 @@ private fun LogsScreen(state: UiState, onRefresh: () -> Unit) {
             TextButton(onClick = onRefresh) { Text("Refresh") }
         }
         Spacer(modifier = Modifier.height(6.dp))
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(state.events) { ev ->
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(10.dp)) {
@@ -685,5 +707,6 @@ private fun LogsScreen(state: UiState, onRefresh: () -> Unit) {
                 }
             }
         }
+    }
     }
 }
