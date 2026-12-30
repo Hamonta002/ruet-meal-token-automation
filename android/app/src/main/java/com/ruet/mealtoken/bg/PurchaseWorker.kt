@@ -52,7 +52,7 @@ class PurchaseWorker(
             singleRunConfirmAuto = singleRunConfirm,
         )
 
-        AlarmScheduler(applicationContext).scheduleNext(settings)
+        AlarmScheduler(applicationContext).scheduleNext(settings, db = db)
 
         if (res.status in setOf("success", "dry_run_ok", "skipped_duplicate", "skipped_holiday", "skipped_schedule", "cancelled", "awaiting_confirmation")) {
             Result.success()

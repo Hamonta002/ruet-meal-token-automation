@@ -57,6 +57,7 @@ class ReminderActionReceiver : BroadcastReceiver() {
 
             ACTION_CANCEL -> {
                 db.cancelUpcomingPurchase(mealDate, "Cancelled from Android notification.")
+                scheduler.scheduleNext(settingsRepo.load(), db = db)
                 db.logEvent("INFO", "notification", "cancelled", "Cancelled upcoming purchase for $mealDate.")
                 notifier.notify(
                     "cancelled",

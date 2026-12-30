@@ -184,6 +184,15 @@ class PortalAndLogicTest {
         val alarm3 = computeNextAlarm(s, LocalDateTime.of(2026, 12, 28, 21, 26))
         assertEquals(ScheduledAlarmReceiver.ACTION_EXECUTE, alarm3!!.action)
         assertEquals(LocalDateTime.of(2026, 12, 28, 21, 30), alarm3.triggerAt)
+
+        // When tomorrow's meal (2026-12-29) is already purchased, next alarm skips straight to Dec 29!
+        val alarmSkipped = computeNextAlarm(s, LocalDateTime.of(2026, 12, 28, 20, 0)) { mealDate ->
+            mealDate == "2026-12-29"
+        }
+        assertNotNull(alarmSkipped)
+        assertEquals("2026-12-30", alarmSkipped!!.mealDate)
+        assertEquals(LocalDateTime.of(2026, 12, 29, 20, 40), alarmSkipped.triggerAt)
+        assertEquals("Reminder • 50m before", alarmSkipped.friendlyLabel())
     }
 
     @Test

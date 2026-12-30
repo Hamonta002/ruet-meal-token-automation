@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import com.ruet.mealtoken.data.AppDatabaseHelper
 import com.ruet.mealtoken.data.AppSettings
 import com.ruet.mealtoken.data.SettingsRepository
 import com.ruet.mealtoken.data.computeReminderLeadMinutes
@@ -19,13 +20,24 @@ data class PlannedAlarm(
     val scheduledDt: LocalDateTime,
     val mealDate: String,
     val leadMinutes: Int,
-)
+) {
+    fun friendlyLabel(): String = when (action) {
+        ScheduledAlarmReceiver.ACTION_REMINDER -> "Reminder • ${leadMinutes}m before"
+        ScheduledAlarmReceiver.ACTION_EXECUTE -> "Scheduled Purchase"
+        else -> action.substringAfterLast('.')
+    }
+}
 
 /**
  * Pure alarm planner shared between AlarmScheduler and unit tests.
- * Finds the single earliest upcoming reminder or purchase execution event after `now`.
+ * Finds the single earliest upcoming reminder or purchase execution event after `now`,
+ * skipping any meal date that is already purchased or cancelled.
  */
-fun computeNextAlarm(settings: AppSettings, now: LocalDateTime = LocalDateTime.now()): PlannedAlarm? {
+fun computeNextAlarm(
+    settings: AppSettings,
+    now: LocalDateTime = LocalDateTime.now(),
+    skipMealDate: (String) -> Boolean = { false },
+): PlannedAlarm? {
     if (!settings.scheduleEnabled) return null
     val targetTime = settings.parsedScheduleTime()
     val leads = computeReminderLeadMinutes(settings)
@@ -36,6 +48,7 @@ fun computeNextAlarm(settings: AppSettings, now: LocalDateTime = LocalDateTime.n
         if (!shouldRunOnDate(settings, runDate).first) continue
         val scheduledDt = LocalDateTime.of(runDate, targetTime)
         val mealDateIso = computeTargetMealDate(runDate).toString()
+        if (skipMealDate(mealDateIso)) continue
 
         for (lead in leads) {
             val remDt = scheduledDt.minusMinutes(lead.toLong())
@@ -96,9 +109,12 @@ class AlarmScheduler(private val context: Context) {
     fun scheduleNext(
         settings: AppSettings = SettingsRepository(context).load(),
         after: LocalDateTime = LocalDateTime.now(),
+        db: AppDatabaseHelper = AppDatabaseHelper(context),
     ): PlannedAlarm? {
         cancelAll()
-        val next = computeNextAlarm(settings, after) ?: return null
+        val next = computeNextAlarm(settings, after) { mealDate ->
+            db.hasActivePurchase(mealDate) || db.isPurchaseCancelled(mealDate)
+        } ?: return null
         val epochMs = next.triggerAt.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
         val intent = Intent(context, ScheduledAlarmReceiver::class.java).apply {

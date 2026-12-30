@@ -29,6 +29,7 @@ data class UiState(
     val settings: AppSettings = AppSettings(),
     val passwordStored: Boolean = false,
     val upcomingMealDate: String = computeTargetMealDate().toString(),
+    val upcomingPurchased: Boolean = false,
     val upcomingCancelled: Boolean = false,
     val nextAlarm: PlannedAlarm? = null,
     val canScheduleExact: Boolean = true,
@@ -60,13 +61,18 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch(Dispatchers.IO) {
             val s = settingsRepo.load()
             val upcoming = computeTargetMealDate().toString()
-            val next = computeNextAlarm(s)
+            val purchased = db.hasActivePurchase(upcoming)
+            val cancelled = db.isPurchaseCancelled(upcoming)
+            val next = computeNextAlarm(s) { mealDate ->
+                db.hasActivePurchase(mealDate) || db.isPurchaseCancelled(mealDate)
+            }
             val hasPw = s.username.isNotBlank() && secureStore.hasPassword(s.username)
             _state.value = UiState(
                 settings = s,
                 passwordStored = hasPw,
                 upcomingMealDate = upcoming,
-                upcomingCancelled = db.isPurchaseCancelled(upcoming),
+                upcomingPurchased = purchased,
+                upcomingCancelled = cancelled,
                 nextAlarm = next,
                 canScheduleExact = scheduler.canScheduleExact(),
                 lastExecution = db.getLastExecution(),
@@ -80,7 +86,7 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun saveSettings(updated: AppSettings) {
+    fun saveSettings(updated: AppSettings, onSuccess: ((String) -> Unit)? = null) {
         val err = updated.validate()
         if (err != null) {
             _state.value = _state.value.copy(statusBanner = "Error: $err")
@@ -89,19 +95,24 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch(Dispatchers.IO) {
             settingsRepo.save(updated)
             val scheduled = if (updated.scheduleEnabled) {
-                scheduler.scheduleNext(updated)
+                scheduler.scheduleNext(updated, db = db)
             } else {
                 scheduler.cancelAll()
                 null
             }
             val msg = if (updated.scheduleEnabled && scheduled != null) {
-                "Settings saved. Next alarm: ${scheduled.triggerAt.toLocalDate()} ${"%02d:%02d".format(scheduled.triggerAt.hour, scheduled.triggerAt.minute)}"
+                "Settings saved! Next alarm: ${scheduled.triggerAt.toLocalDate()} ${"%02d:%02d".format(scheduled.triggerAt.hour, scheduled.triggerAt.minute)} (${scheduled.friendlyLabel()})"
             } else if (!updated.scheduleEnabled) {
-                "Settings saved. Daily schedule is paused."
+                "Settings saved! Daily schedule is paused."
             } else {
-                "Settings saved."
+                "Settings saved!"
             }
             refresh(msg)
+            if (onSuccess != null) {
+                kotlinx.coroutines.withContext(Dispatchers.Main) {
+                    onSuccess(msg)
+                }
+            }
         }
     }
 
@@ -138,12 +149,19 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     fun toggleCancelUpcoming() {
         viewModelScope.launch(Dispatchers.IO) {
             val mealDate = computeTargetMealDate().toString()
+            if (db.hasActivePurchase(mealDate)) {
+                refresh("Meal token for $mealDate is already purchased.")
+                return@launch
+            }
+            val s = settingsRepo.load()
             if (db.isPurchaseCancelled(mealDate)) {
                 db.clearUpcomingCancellation(mealDate)
+                scheduler.scheduleNext(s, db = db)
                 db.logEvent("INFO", "ui", "resumed", "Cleared cancellation for $mealDate.")
                 refresh("Upcoming purchase for $mealDate is active again.")
             } else {
                 db.cancelUpcomingPurchase(mealDate, "Cancelled from Android app.")
+                scheduler.scheduleNext(s, db = db)
                 db.logEvent("INFO", "ui", "cancelled", "Cancelled upcoming purchase for $mealDate.")
                 refresh("Cancelled upcoming purchase for $mealDate.")
             }
@@ -195,7 +213,7 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
                 triggerSource = if (dryRun) "dry_run" else "manual_buy_now",
                 singleRunConfirmAuto = !dryRun,
             )
-            scheduler.scheduleNext(s)
+            scheduler.scheduleNext(s, db = db)
             refresh("[${res.status.uppercase()}] ${res.message}")
         }
     }

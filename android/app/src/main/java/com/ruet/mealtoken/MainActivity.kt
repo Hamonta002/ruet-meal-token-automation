@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -31,6 +32,9 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.ListAlt
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -66,6 +70,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -174,7 +179,12 @@ private fun MealTokenRoot(vm: DashboardViewModel = viewModel()) {
 
                 1 -> SettingsScreen(
                     state = state,
-                    onSaveSettings = { vm.saveSettings(it) },
+                    onSaveSettings = { updated ->
+                        vm.saveSettings(updated) { msg ->
+                            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                            tab = 0
+                        }
+                    },
                     onSaveCredentials = { u, p -> vm.saveCredentials(u, p) },
                     onDeletePassword = { vm.deletePassword() },
                     onClearSession = { vm.clearSession() },
@@ -256,11 +266,18 @@ private fun OverviewScreen(
                 )
                 Text("Meal: ${PortalDefaults.MEAL_LABELS[s.mealType] ?: s.mealType}  •  Mode: ${if (s.purchaseMode == "auto" && s.autoModeConfirmed) "Auto (Confirmed)" else "Semi-Auto"}")
                 Text("Reminders: ${if (leads.isEmpty()) "Disabled" else leads.joinToString(", ") { "${it}m" } + " before"}")
-                Text("Next alarm: ${state.nextAlarm?.let { "${it.triggerAt.format(fmt)} (${it.action.substringAfterLast('.')})" } ?: "None"}")
+                Text("Next alarm: ${state.nextAlarm?.let { "${it.triggerAt.format(fmt)} (${it.friendlyLabel()})" } ?: "None"}")
                 Text(
-                    "Upcoming ${state.upcomingMealDate}: ${if (state.upcomingCancelled) "CANCELLED" else "Active"}",
+                    text = when {
+                        state.upcomingPurchased -> "Upcoming ${state.upcomingMealDate}: Purchased ✓"
+                        state.upcomingCancelled -> "Upcoming ${state.upcomingMealDate}: CANCELLED"
+                        else -> "Upcoming ${state.upcomingMealDate}: Active"
+                    },
                     fontWeight = FontWeight.SemiBold,
-                    color = if (state.upcomingCancelled) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    color = when {
+                        state.upcomingCancelled -> MaterialTheme.colorScheme.error
+                        else -> MaterialTheme.colorScheme.primary
+                    },
                 )
             }
         }
@@ -268,9 +285,9 @@ private fun OverviewScreen(
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
                 onClick = onBuyNow,
-                enabled = !state.busy,
+                enabled = !state.busy && !state.upcomingPurchased,
                 modifier = Modifier.weight(1f),
-            ) { Text("Buy Now") }
+            ) { Text(if (state.upcomingPurchased) "Purchased ✓" else "Buy Now") }
             OutlinedButton(
                 onClick = onDryRun,
                 enabled = !state.busy,
@@ -285,11 +302,20 @@ private fun OverviewScreen(
             ) { Text(if (s.scheduleEnabled) "Pause Schedule" else "Enable Schedule") }
             Button(
                 onClick = onToggleCancel,
+                enabled = !state.upcomingPurchased,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = if (state.upcomingCancelled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
                 ),
                 modifier = Modifier.weight(1f),
-            ) { Text(if (state.upcomingCancelled) "Undo Cancel" else "Cancel Upcoming") }
+            ) {
+                Text(
+                    when {
+                        state.upcomingPurchased -> "Token Ready"
+                        state.upcomingCancelled -> "Undo Cancel"
+                        else -> "Cancel Upcoming"
+                    }
+                )
+            }
         }
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -339,14 +365,13 @@ private fun SettingsScreen(
     var baseUrl by remember(base) { mutableStateOf(base.baseUrl) }
     var username by remember(base) { mutableStateOf(base.username) }
     var password by remember { mutableStateOf("") }
+    var passwordVisible by remember { mutableStateOf(false) }
     var mealType by remember(base) { mutableStateOf(base.mealType) }
     var purchaseMode by remember(base) { mutableStateOf(base.purchaseMode) }
     var autoConfirmed by remember(base) { mutableStateOf(base.autoModeConfirmed) }
     var scheduleEnabled by remember(base) { mutableStateOf(base.scheduleEnabled) }
     var scheduleTime by remember(base) { mutableStateOf(base.scheduleTime) }
     var scheduleDays by remember(base) { mutableStateOf(base.scheduleDays) }
-    var skipHolidays by remember(base) { mutableStateOf(base.skipHolidays) }
-    var holidaysText by remember(base) { mutableStateOf(base.holidays.sorted().joinToString("\n")) }
     var notificationsEnabled by remember(base) { mutableStateOf(base.notificationsEnabled) }
     var advanceEnabled by remember(base) { mutableStateOf(base.advanceNotificationsEnabled) }
     var reminderMinutesText by remember(base) { mutableStateOf(base.reminderMinutesBefore.toString()) }
@@ -392,7 +417,16 @@ private fun SettingsScreen(
                     value = password,
                     onValueChange = { password = it },
                     label = { Text("Password (never saved in plain text)") },
-                    visualTransformation = PasswordVisualTransformation(),
+                    visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    trailingIcon = {
+                        IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                            Icon(
+                                imageVector = if (passwordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                contentDescription = if (passwordVisible) "Hide password" else "Show password",
+                            )
+                        }
+                    },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -402,7 +436,7 @@ private fun SettingsScreen(
                     color = if (state.passwordStored) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { onSaveCredentials(username, password); password = "" }) {
+                    Button(onClick = { onSaveCredentials(username, password); password = ""; passwordVisible = false }) {
                         Text("Save Password")
                     }
                     OutlinedButton(onClick = onDeletePassword) { Text("Remove") }
@@ -482,21 +516,6 @@ private fun SettingsScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Skip Holidays (target meal date)")
-                    Switch(checked = skipHolidays, onCheckedChange = { skipHolidays = it })
-                }
-                OutlinedTextField(
-                    value = holidaysText,
-                    onValueChange = { holidaysText = it },
-                    label = { Text("Holiday dates (YYYY-MM-DD, comma or newline)") },
-                    minLines = 2,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
                     Text("Notifications Enabled")
                     Switch(checked = notificationsEnabled, onCheckedChange = { notificationsEnabled = it })
                 }
@@ -560,7 +579,6 @@ private fun SettingsScreen(
 
         Button(
             onClick = {
-                val holidays = holidaysText.split(",", "\n").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
                 val updated = AppSettings(
                     baseUrl = baseUrl.trim(),
                     username = username.trim(),
@@ -570,8 +588,8 @@ private fun SettingsScreen(
                     scheduleEnabled = scheduleEnabled,
                     scheduleTime = scheduleTime.trim(),
                     scheduleDays = scheduleDays,
-                    skipHolidays = skipHolidays,
-                    holidays = holidays,
+                    skipHolidays = false,
+                    holidays = emptySet(),
                     notificationsEnabled = notificationsEnabled,
                     advanceNotificationsEnabled = advanceEnabled,
                     reminderMinutesBefore = reminderMinutesText.toIntOrNull() ?: -1,
