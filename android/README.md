@@ -1,5 +1,9 @@
 # RUET Meal Token — Standalone Android App
 
+[![Download Android APK](https://img.shields.io/badge/Download_Android_APK-Latest_Release-2ea44f?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Hamonta002/ruet-meal-token-automation/releases/latest/download/ruet-meal-token.apk)
+
+**Direct Download:** [`ruet-meal-token.apk` (Latest Release)](https://github.com/Hamonta002/ruet-meal-token-automation/releases/latest/download/ruet-meal-token.apk) · [All Releases](https://github.com/Hamonta002/ruet-meal-token-automation/releases/latest)
+
 A native Android app (`.apk`) that automates your daily next-day RUET Student Portal meal token **100% on your phone**—no laptop, no VPS, no credit card, and no Telegram required.
 
 ## Features

@@ -1,6 +1,13 @@
 # RUET Meal Token Automation
 
-A Windows 11 desktop & CLI application that automates preparing (and optionally purchasing) your daily next-day meal token on `https://students.ruet.ac.bd`.
+[![Download Android APK](https://img.shields.io/badge/Download_Android_APK-Latest_Release-2ea44f?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Hamonta002/ruet-meal-token-automation/releases/latest/download/ruet-meal-token.apk)
+
+> **Android App (Recommended — no laptop or server needed):**
+> - **[Direct Download: `ruet-meal-token.apk` (Latest)](https://github.com/Hamonta002/ruet-meal-token-automation/releases/latest/download/ruet-meal-token.apk)**
+> - **[View All Releases & Notes](https://github.com/Hamonta002/ruet-meal-token-automation/releases/latest)**
+> - See [`android/README.md`](android/README.md) for phone setup (Notifications, Exact Alarms, Battery → Unrestricted).
+
+A Windows 11 desktop, Ubuntu/Telegram server, and standalone Android application that automates preparing (and optionally purchasing) your daily next-day meal token on `https://students.ruet.ac.bd`.
 
 ## Safety & Portal Notes
 
