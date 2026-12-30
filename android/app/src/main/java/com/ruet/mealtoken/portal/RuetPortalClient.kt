@@ -97,7 +97,7 @@ class RuetPortalClient(
         }
     }
 
-    fun ensureAuthenticated(settings: AppSettings): PageResponse {
+    private fun ensureAuthenticated(settings: AppSettings): PageResponse {
         val dashboardUrl = settings.portalUrl(PortalPaths.DASHBOARD)
         val initial = getPage(dashboardUrl)
         checkChallenge(initial.doc)
