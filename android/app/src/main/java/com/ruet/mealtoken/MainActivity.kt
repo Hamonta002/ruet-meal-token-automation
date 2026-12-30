@@ -121,14 +121,14 @@ private fun MealTokenRoot(vm: DashboardViewModel = viewModel()) {
                 NavigationBarItem(
                     selected = tab == 0,
                     onClick = { tab = 0; vm.refresh() },
-                    icon = { Icon(Icons.Filled.Home, contentDescription = "Overview") },
-                    label = { Text("Overview") },
+                    icon = { Icon(Icons.Filled.Home, contentDescription = "Home") },
+                    label = { Text("Home") },
                 )
                 NavigationBarItem(
                     selected = tab == 1,
-                    onClick = { tab = 1 },
-                    icon = { Icon(Icons.Filled.Settings, contentDescription = "Settings") },
-                    label = { Text("Settings") },
+                    onClick = { tab = 1; vm.refresh() },
+                    icon = { Icon(Icons.Filled.ListAlt, contentDescription = "Logs") },
+                    label = { Text("Logs") },
                 )
                 NavigationBarItem(
                     selected = tab == 2,
@@ -138,9 +138,9 @@ private fun MealTokenRoot(vm: DashboardViewModel = viewModel()) {
                 )
                 NavigationBarItem(
                     selected = tab == 3,
-                    onClick = { tab = 3; vm.refresh() },
-                    icon = { Icon(Icons.Filled.ListAlt, contentDescription = "Logs") },
-                    label = { Text("Logs") },
+                    onClick = { tab = 3 },
+                    icon = { Icon(Icons.Filled.Settings, contentDescription = "Settings") },
+                    label = { Text("Settings") },
                 )
             }
         },
@@ -177,7 +177,9 @@ private fun MealTokenRoot(vm: DashboardViewModel = viewModel()) {
                     },
                 )
 
-                1 -> SettingsScreen(
+                1 -> LogsScreen(state = state, onRefresh = { vm.refresh() })
+                2 -> HistoryScreen(state = state)
+                3 -> SettingsScreen(
                     state = state,
                     onSaveSettings = { updated ->
                         vm.saveSettings(updated) { msg ->
@@ -189,9 +191,6 @@ private fun MealTokenRoot(vm: DashboardViewModel = viewModel()) {
                     onDeletePassword = { vm.deletePassword() },
                     onClearSession = { vm.clearSession() },
                 )
-
-                2 -> HistoryScreen(state = state)
-                3 -> LogsScreen(state = state, onRefresh = { vm.refresh() })
             }
         }
     }
