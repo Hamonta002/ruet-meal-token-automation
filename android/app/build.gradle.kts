@@ -12,15 +12,39 @@ android {
         applicationId = "com.ruet.mealtoken"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.2.0"
+        versionCode = 5
+        versionName = "1.2.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    val storeFilePath = System.getenv("SIGNING_STORE_FILE")
+    val storePasswordVal = System.getenv("SIGNING_STORE_PASSWORD")
+    val keyAliasVal = System.getenv("SIGNING_KEY_ALIAS")
+    val keyPasswordVal = System.getenv("SIGNING_KEY_PASSWORD")
+    val hasReleaseSigning = !storeFilePath.isNullOrBlank() &&
+        file(storeFilePath).exists() &&
+        !storePasswordVal.isNullOrBlank() &&
+        !keyAliasVal.isNullOrBlank() &&
+        !keyPasswordVal.isNullOrBlank()
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(storeFilePath!!)
+                storePassword = storePasswordVal
+                keyAlias = keyAliasVal
+                keyPassword = keyPasswordVal
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
